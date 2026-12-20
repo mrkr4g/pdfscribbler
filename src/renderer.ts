@@ -35,7 +35,7 @@ import {
   createDynamicTextGeneratorStampImage,
   type DynamicTextGeneratorId,
 } from './pdf/dynamicTextStamp';
-import { exportActivePage } from './pdf/pdfExporter';
+import { exportPages, type PageLayout } from './pdf/pdfExporter';
 import {
   addStampImage,
   getSelectedStampImage,
@@ -101,6 +101,8 @@ const freeTextCancelButton =
   ) as HTMLButtonElement;
 const restoredStamps: StampImage[] = [];
 const savePageButton = document.getElementById('savePageButton') as HTMLButtonElement;
+const saveAllPagesButton = document.getElementById('saveAllPagesButton') as HTMLButtonElement;
+const pageLayouts = new Map<number, PageLayout>();
 const saveAndCloseButton =
   document.getElementById(
     'saveAndCloseButton'
@@ -334,8 +336,8 @@ async function openPdfFile(
     true;
   zoomOutButton.disabled =
     true;
-  savePageButton.disabled =
-    true;
+  saveAllPagesButton.disabled = true;
+  savePageButton.disabled = true;
   saveAndCloseButton.disabled =
     true;
 
@@ -358,6 +360,7 @@ async function openPdfFile(
 
     // Clear stamps belonging to the previous document.
     placedStamps.length = 0;
+    pageLayouts.clear();
     detachedStampImages.clear();
     generatedStampImages.clear();
     generatedStampGeneratorIds.clear();
@@ -434,8 +437,8 @@ async function openPdfFile(
     fitHeightButton.disabled =
       false;
     updateZoomButtonState();
-    savePageButton.disabled =
-      false;
+    saveAllPagesButton.disabled = false;
+    savePageButton.disabled = false;
     saveAndCloseButton.disabled =
       false;
   } catch (error) {
@@ -515,66 +518,24 @@ function updateZoomButtonState(): void {
     lastRenderPdfScale >= maximumPdfZoomScale;
 }
 
-//save pdf buttons
-savePageButton.addEventListener(
-  'click',
-  () => {
-    void saveActivePage(false);
-  }
-);
+savePageButton.addEventListener('click', () => void savePages('current'));
+saveAllPagesButton.addEventListener('click', () => void savePages('all'));
+saveAndCloseButton.addEventListener('click', () => void savePages('close'));
 
-saveAndCloseButton.addEventListener(
-  'click',
-  () => {
-    void saveActivePage(true);
-  }
-);
+async function savePages(mode: 'current' | 'all' | 'close'): Promise<void> {
+  if (!currentPdfFilePath || !hasDocument()) return;
 
-async function saveActivePage(
-  closeAfterSave: boolean
-): Promise<void> {
-  if (
-    !currentPdfFilePath ||
-    !hasDocument()
-  ) {
-    return;
-  }
-
-  const sourceFilePath =
-    currentPdfFilePath;
-
-    const activeButton =
-    closeAfterSave
-      ? saveAndCloseButton
-      : savePageButton;
-  
-  const originalButtonText =
-    activeButton.textContent ?? '';
-  
-  const originalButtonTitle =
-    activeButton.title;
-  
-  const originalButtonAriaLabel =
-    activeButton.getAttribute(
-      'aria-label'
-    );
-
-  savePageButton.disabled = true;
-  saveAndCloseButton.disabled = true;
-
-  if (closeAfterSave) {
-    activeButton.textContent =
-      'Preparing PDF...';
-  } else {
-    activeButton.title =
-      'Preparing PDF...';
-  
-    activeButton.setAttribute(
-      'aria-label',
-      'Preparing PDF...'
-    );
-  }
-  saveStatus.textContent = '';
+  const sourceFilePath = currentPdfFilePath;
+  const pageNumber = currentPageNumber;
+  const selection = mode === 'all' ? 'all' : pageNumber;
+  const stamps = placedStamps.map(stamp => ({ ...stamp }));
+  const images = getRenderableStampImages();
+  const layouts = new Map(pageLayouts);
+  const buttons = [savePageButton, saveAllPagesButton, saveAndCloseButton];
+  for (const button of buttons) button.disabled = true;
+  savedPdfFilePath = null;
+  saveStatus.removeAttribute('title');
+  saveStatus.textContent = 'Preparing PDF...';
 
   let saveStage =
     'reading the source PDF';
@@ -590,56 +551,16 @@ async function saveActivePage(
         sourcePdfData
       );
 
-    saveStage =
-    'exporting the active page';
+    saveStage = mode === 'all' ? 'exporting all pages' : 'exporting the current page';
+    const outputPdfBytes = await exportPages(
+      sourcePdfBytes, selection, stamps, images, layouts
+    );
 
-    const outputPdfBytes =
-      await exportActivePage(
-        sourcePdfBytes,
-        currentPageNumber,
-        placedStamps,
-        getRenderableStampImages(),
-        stampCanvas.width,
-        stampCanvas.height
-      );
-
-      const savingButtonLabel =
-      closeAfterSave
-        ? 'Saving...'
-        : 'Choose Save Location...';
-    
-    if (closeAfterSave) {
-      activeButton.textContent =
-        savingButtonLabel;
-    } else {
-      activeButton.title =
-        savingButtonLabel;
-    
-      activeButton.setAttribute(
-        'aria-label',
-        savingButtonLabel
-      );
-    }
-
-    saveStage =
-    closeAfterSave
-      ? 'writing the PDF directly'
-      : 'opening the Save As dialog';
-
-    const savedFilePath =
-    closeAfterSave
-      ? await window.pdfscribbler
-          .savePdfDirect(
-            outputPdfBytes,
-            sourceFilePath,
-            currentPageNumber
-          )
-      : await window.pdfscribbler
-          .savePdf(
-            outputPdfBytes,
-            sourceFilePath,
-            currentPageNumber
-          );
+    saveStage = mode === 'close' ? 'writing the PDF directly' : 'opening the Save As dialog';
+    saveStatus.textContent = mode === 'close' ? 'Saving...' : 'Choose Save Location...';
+    const savedFilePath = mode === 'close'
+      ? await window.pdfscribbler.savePdfDirect(outputPdfBytes, sourceFilePath, pageNumber)
+      : await window.pdfscribbler.savePdf(outputPdfBytes, sourceFilePath, selection);
 
     if (!savedFilePath) {
       savedPdfFilePath = null;
@@ -654,7 +575,7 @@ async function saveActivePage(
       return;
     }
 
-    if (closeAfterSave) {
+    if (mode === 'close') {
       window.pdfscribbler.closeApp();
       return;
     }
@@ -667,31 +588,12 @@ async function saveActivePage(
 
     saveStatus.title =
       'Open the saved PDF';
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : String(error);
-    
-      console.error(
-        `Could not save while ${saveStage}:`,
-        error
-      );
-    
-      savedPdfFilePath = null;
-    
-      saveStatus.removeAttribute(
-        'title'
-      );
-    
-      saveStatus.textContent =
-        `Save failed while ${saveStage}: ${errorMessage}`;
-    } finally {
-    savePageButton.disabled = false;
-    saveAndCloseButton.disabled = false;
-
-    activeButton.textContent =
-      originalButtonText;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Could not save while ${saveStage}:`, error);
+    saveStatus.textContent = `Save failed while ${saveStage}: ${message}`;
+  } finally {
+    for (const button of buttons) button.disabled = !hasDocument();
   }
 }
 
@@ -727,9 +629,9 @@ async function renderPdf(
     }
   }
 
-  const previousCanvasWidth = stampCanvas.width;
-  const previousCanvasHeight = stampCanvas.height;
-  const page = await getPage(currentPageNumber);
+  const pageNumber = currentPageNumber;
+  const previous = pageLayouts.get(pageNumber);
+  const page = await getPage(pageNumber);
   const unscaledViewport = page.getViewport({ scale: 1 });
   const horizontalPadding = 20;
   const verticalPadding = 20;
@@ -760,37 +662,19 @@ async function renderPdf(
   stampCanvas.width = canvas.width;
   stampCanvas.height = canvas.height;
 
-//stamp viewport scaling section
-if (
-  previousCanvasWidth > 0 &&
-  previousCanvasHeight > 0
-) {
-  const horizontalScale =
-    stampCanvas.width /
-    previousCanvasWidth;
-
-  const verticalScale =
-    stampCanvas.height /
-    previousCanvasHeight;
-
-  const stampsOnCurrentPage =
-    placedStamps.filter(
-      stamp =>
-        stamp.pageNumber ===
-        currentPageNumber
-    );
-
-  for (const stamp of stampsOnCurrentPage) {
-    stamp.x *= horizontalScale;
-    stamp.y *= verticalScale;
-
-    stamp.width *= horizontalScale;
-    stamp.height *= verticalScale;
+  // Each page's stamps are stored in pixels from its most recent render.
+  const { width, height } = stampCanvas;
+  if (previous && previous.width && previous.height) {
+    for (const stamp of placedStamps) {
+      if (stamp.pageNumber !== pageNumber) continue;
+      stamp.x *= width / previous.width;
+      stamp.width *= width / previous.width;
+      stamp.y *= height / previous.height;
+      stamp.height *= height / previous.height;
+    }
   }
-}
-
-//add any stamps that are placed to the page rendering
-renderPlacedStamp();
+  pageLayouts.set(pageNumber, { width, height, viewport: unscaledViewport });
+  renderPlacedStamp();
 
   if (
     scrollCenterRatioX !== null &&

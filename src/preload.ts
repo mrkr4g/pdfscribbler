@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('pdfscribbler', {
     savePdf: (
       pdfBytes: Uint8Array,
       sourceFilePath: string,
-      pageNumber: number
+      pageNumber: number | 'all'
     ): Promise<string | null> =>
       ipcRenderer.invoke(
         'save-pdf',

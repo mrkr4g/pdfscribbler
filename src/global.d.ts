@@ -41,7 +41,7 @@ declare global {
       savePdf: (
         outputPdfBytes: Uint8Array,
         originalFilePath: string,
-        pageNumber: number
+        pageNumber: number | 'all'
       ) => Promise<string | null>;
       
       savePdfDirect: (

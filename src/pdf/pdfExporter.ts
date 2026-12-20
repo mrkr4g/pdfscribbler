@@ -1,4 +1,5 @@
-import { PDFDocument } from 'pdf-lib';
+import type { PDFPageProxy } from 'pdfjs-dist';
+import { degrees, PDFDocument } from 'pdf-lib';
 import type { PDFImage } from 'pdf-lib';
 
 import type {
@@ -6,62 +7,30 @@ import type {
   StampImage,
 } from './pdfTypes';
 
-export async function exportActivePage(
+export interface PageLayout {
+  width: number;
+  height: number;
+  viewport: ReturnType<PDFPageProxy['getViewport']>;
+}
+
+export async function exportPages(
   sourcePdfBytes: Uint8Array,
-  pageNumber: number,
+  selection: number | 'all',
   placedStamps: PlacedStamp[],
   stampImages: StampImage[],
-  canvasWidth: number,
-  canvasHeight: number
+  layouts: ReadonlyMap<number, PageLayout>
 ): Promise<Uint8Array> {
-  if (
-    canvasWidth <= 0 ||
-    canvasHeight <= 0
-  ) {
-    throw new Error(
-      'The active PDF page has not been rendered.'
-    );
+  // Modify an in-memory copy for whole documents to retain bookmarks and forms.
+  const sourcePdf = await PDFDocument.load(sourcePdfBytes);
+  let outputPdf = sourcePdf;
+  if (selection !== 'all') {
+    if (!Number.isInteger(selection) || selection < 1 || selection > sourcePdf.getPageCount()) {
+      throw new Error(`PDF page ${selection} does not exist.`);
+    }
+    outputPdf = await PDFDocument.create();
+    const [page] = await outputPdf.copyPages(sourcePdf, [selection - 1]);
+    outputPdf.addPage(page);
   }
-
-  const sourcePdf =
-    await PDFDocument.load(
-      sourcePdfBytes
-    );
-
-  const pageIndex =
-    pageNumber - 1;
-
-  if (
-    pageIndex < 0 ||
-    pageIndex >= sourcePdf.getPageCount()
-  ) {
-    throw new Error(
-      `PDF page ${pageNumber} does not exist.`
-    );
-  }
-
-  const outputPdf =
-    await PDFDocument.create();
-
-  const [outputPage] =
-    await outputPdf.copyPages(
-      sourcePdf,
-      [pageIndex]
-    );
-
-  outputPdf.addPage(outputPage);
-
-  const pageWidth =
-    outputPage.getWidth();
-
-  const pageHeight =
-    outputPage.getHeight();
-
-  const horizontalScale =
-    pageWidth / canvasWidth;
-
-  const verticalScale =
-    pageHeight / canvasHeight;
 
   const stampImagesById =
     new Map<string, StampImage>();
@@ -78,7 +47,7 @@ export async function exportActivePage(
 
   for (const stamp of placedStamps) {
     if (
-      stamp.pageNumber !== pageNumber
+      selection !== 'all' && stamp.pageNumber !== selection
     ) {
       continue;
     }
@@ -89,7 +58,7 @@ export async function exportActivePage(
       );
 
     if (!stampImage) {
-      continue;
+      throw new Error('A placed stamp image is unavailable.');
     }
 
     let embeddedImage =
@@ -114,32 +83,26 @@ export async function exportActivePage(
       );
     }
 
-    const pdfX =
-      stamp.x * horizontalScale;
-
-    const pdfWidth =
-      stamp.width * horizontalScale;
-
-    const pdfHeight =
-      stamp.height * verticalScale;
-
-    const pdfY =
-      pageHeight -
-      (
-        stamp.y +
-        stamp.height
-      ) *
-      verticalScale;
-
-    outputPage.drawImage(
-      embeddedImage,
-      {
-        x: pdfX,
-        y: pdfY,
-        width: pdfWidth,
-        height: pdfHeight,
-      }
-    );
+    const layout = layouts.get(stamp.pageNumber);
+    if (!layout || !layout.width || !layout.height) {
+      throw new Error(`Missing layout for page ${stamp.pageNumber}.`);
+    }
+    const { viewport, width, height } = layout;
+    // PDF.js accounts for rotation and crop offsets. Map the bottom-left
+    // corner and edge lengths back from canvas pixels to PDF units.
+    const point = (x: number, y: number) =>
+      viewport.convertToPdfPoint(x * viewport.width / width, y * viewport.height / height);
+    const bottom = stamp.y + stamp.height;
+    const [x, y] = point(stamp.x, bottom);
+    const [rightX, rightY] = point(stamp.x + stamp.width, bottom);
+    const [topX, topY] = point(stamp.x, stamp.y);
+    const page = outputPdf.getPage(selection === 'all' ? stamp.pageNumber - 1 : 0);
+    page.drawImage(embeddedImage, {
+      x, y,
+      width: Math.hypot(rightX - x, rightY - y),
+      height: Math.hypot(topX - x, topY - y),
+      rotate: degrees(viewport.rotation),
+    });
   }
 
   return outputPdf.save();

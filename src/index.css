@@ -285,6 +285,7 @@ button:disabled {
 /* Primary actions keep the same dark tile treatment with a blue edge. */
 #openPdfButton,
 #savePageButton,
+#saveAllPagesButton,
 #saveAndCloseButton {
   border-color: rgba(89, 191, 255, 0.44);
   background:
@@ -294,6 +295,7 @@ button:disabled {
 
 #openPdfButton:hover:not(:disabled),
 #savePageButton:hover:not(:disabled),
+#saveAllPagesButton:hover:not(:disabled),
 #saveAndCloseButton:hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow:
@@ -1022,6 +1024,7 @@ body > hr {
   padding: 7px;
 }
 
+#saveAllPagesButton,
 #saveAndCloseButton,
 #saveEncryptedButton {
   min-height: 54px;

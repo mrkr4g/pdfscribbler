@@ -311,7 +311,7 @@ ipcMain.handle(
     _event,
     pdfBytes: Uint8Array,
     sourceFilePath: string,
-    pageNumber: number
+    pageNumber: number | 'all'
   ) => {
     const sourcePath =
       path.parse(sourceFilePath);
@@ -319,12 +319,14 @@ ipcMain.handle(
     const defaultFilePath =
       path.join(
         sourcePath.dir,
-        `${sourcePath.name}-page-${pageNumber}-completed.pdf`
+        pageNumber === 'all'
+          ? `${sourcePath.name}-completed.pdf`
+          : `${sourcePath.name}-page-${pageNumber}-completed.pdf`
       );
 
     const result =
       await dialog.showSaveDialog({
-        title: 'Save stamped PDF page',
+        title: pageNumber === 'all' ? 'Save All Pages' : 'Save Current Page',
         defaultPath: defaultFilePath,
         filters: [
           {
