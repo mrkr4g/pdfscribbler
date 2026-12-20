@@ -498,9 +498,22 @@ button:disabled {
   object-fit: contain;
 }
 
-/* ---------- Free Text dialog ---------- */
+/* ---------- Dialogs ---------- */
+#encryptForm fieldset {
+  display: flex;
+  gap: 20px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
 
-#freeTextDialog {
+#encryptForm input[type="radio"] { accent-color: var(--accent); }
+#encryptForm small { color: var(--text-secondary); }
+#encryptError { color: var(--danger); }
+#encryptError:empty { display: none; }
+
+:is(#freeTextDialog, #encryptDialog) {
   width: min(
     420px,
     calc(100vw - 40px)
@@ -546,7 +559,7 @@ button:disabled {
       );
 }
 
-#freeTextDialog::backdrop {
+:is(#freeTextDialog, #encryptDialog)::backdrop {
   background:
     rgba(
       4,
@@ -559,14 +572,14 @@ button:disabled {
     blur(3px);
 }
 
-#freeTextForm {
+:is(#freeTextForm, #encryptForm) {
   padding: 20px;
 
   display: grid;
   gap: 14px;
 }
 
-#freeTextForm h2 {
+:is(#freeTextForm, #encryptForm) h2 {
   margin: 0;
 
   color: var(--text);
@@ -574,14 +587,14 @@ button:disabled {
   line-height: 1.2;
 }
 
-#freeTextForm label {
+:is(#freeTextForm, #encryptForm) label {
   color:
     var(--text-secondary);
 
   font-weight: 700;
 }
 
-#freeTextInput {
+:is(#freeTextInput, #encryptForm input[type="password"]) {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -617,7 +630,7 @@ button:disabled {
       var(--transition-fast);
 }
 
-#freeTextInput:focus {
+:is(#freeTextInput, #encryptForm input[type="password"]):focus {
   border-color:
     var(--accent);
 

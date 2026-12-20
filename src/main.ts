@@ -1,3 +1,4 @@
+import { encryptPdf } from './pdf/encryptPdf';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import {
@@ -304,6 +305,13 @@ ipcMain.handle(
   }
 );
 
+const qpdfExecutable = path.join(
+  app.isPackaged ? process.resourcesPath : path.join(
+    app.getAppPath(), 'node_modules/.cache/pdfscribbler', `${process.platform}-${process.arch}`
+  ),
+  'qpdf', process.platform === 'win32' ? 'qpdf.exe' : 'bin/qpdf'
+);
+
 //save-pdf handler
 ipcMain.handle(
   'save-pdf',
@@ -311,22 +319,23 @@ ipcMain.handle(
     _event,
     pdfBytes: Uint8Array,
     sourceFilePath: string,
-    pageNumber: number | 'all'
+    pageNumber: number | 'all',
+    password?: string
   ) => {
     const sourcePath =
       path.parse(sourceFilePath);
 
-    const defaultFilePath =
-      path.join(
-        sourcePath.dir,
-        pageNumber === 'all'
-          ? `${sourcePath.name}-completed.pdf`
-          : `${sourcePath.name}-page-${pageNumber}-completed.pdf`
-      );
+    const encrypted = password !== undefined;
+    const suffix = encrypted ? 'encrypted' : 'completed';
+    const pageSuffix = pageNumber === 'all' ? '' : `-page-${pageNumber}`;
+    const defaultFilePath = path.join(
+      sourcePath.dir, `${sourcePath.name}${pageSuffix}-${suffix}.pdf`
+    );
 
     const result =
       await dialog.showSaveDialog({
-        title: pageNumber === 'all' ? 'Save All Pages' : 'Save Current Page',
+        title: encrypted ? 'Save Encrypted PDF' :
+          pageNumber === 'all' ? 'Save All Pages' : 'Save Current Page',
         defaultPath: defaultFilePath,
         filters: [
           {
@@ -345,7 +354,7 @@ ipcMain.handle(
 
     await fs.writeFile(
       result.filePath,
-      Buffer.from(pdfBytes)
+      password === undefined ? pdfBytes : await encryptPdf(pdfBytes, password, qpdfExecutable)
     );
 
     return result.filePath;

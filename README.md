@@ -194,3 +194,19 @@ The modules under `src/pdf/` separate PDF loading, rendering, thumbnail creation
 ## License
 
 MIT
+
+## Save Encrypted
+
+PDF Scribbler includes qpdf. Encrypted saves work offline without a separate installation.
+
+Choose **Save Encrypted**, select **Current page** or **All pages**, then enter the same password twice.
+The saved PDF includes your stamps and requires the password to open. Keep the password somewhere safe.
+The app supplies qpdf with a temporary unencrypted export and removes it after processing.
+
+### Building with qpdf
+
+Forge downloads the [qpdf 12.4.3 release](https://github.com/qpdf/qpdf/releases/tag/v12.4.3)
+on the first start or build for each platform and verifies its SHA-256 checksum.
+The archive is cached under `node_modules/.cache/pdfscribbler`. Windows, macOS and Linux
+support x64 and arm64 builds. Build on the target OS. When updating qpdf, refresh
+the archive hashes in `prepareQpdf.ts` and the notices in `assets/qpdf`.

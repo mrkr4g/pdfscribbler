@@ -67,6 +67,27 @@
       </button>
     </div>
     
+    <dialog id="encryptDialog" aria-labelledby="encryptTitle">
+      <form id="encryptForm">
+        <h2 id="encryptTitle">Save Encrypted PDF</h2>
+        <fieldset>
+          <legend>Pages to save</legend>
+          <label><input type="radio" name="scope" value="current" checked /> Current page</label>
+          <label><input type="radio" name="scope" value="all" /> All pages</label>
+        </fieldset>
+        <label for="pdfPassword">Password</label>
+        <input id="pdfPassword" type="password" autocomplete="new-password" autofocus required />
+        <label for="pdfConfirm">Confirm password</label>
+        <input id="pdfConfirm" type="password" autocomplete="new-password" required />
+        <small>Anyone opening this PDF will need the password. Encryption uses AES-256.</small>
+        <div id="encryptError" role="alert"></div>
+        <div class="free-text-dialog-actions">
+          <button type="button" id="cancelEncrypt">Cancel</button>
+          <button type="submit">Save Encrypted</button>
+        </div>
+      </form>
+    </dialog>
+
     <a id="saveStatus" href="#"></a>
     
     <div id="stampChooser">

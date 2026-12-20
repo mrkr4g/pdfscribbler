@@ -101,6 +101,12 @@ const freeTextCancelButton =
   ) as HTMLButtonElement;
 const restoredStamps: StampImage[] = [];
 const savePageButton = document.getElementById('savePageButton') as HTMLButtonElement;
+const saveEncryptedButton = document.getElementById('saveEncryptedButton') as HTMLButtonElement;
+const encryptDialog = document.getElementById('encryptDialog') as HTMLDialogElement;
+const encryptForm = document.getElementById('encryptForm') as HTMLFormElement;
+const pdfPassword = document.getElementById('pdfPassword') as HTMLInputElement;
+const pdfConfirm = document.getElementById('pdfConfirm') as HTMLInputElement;
+const encryptError = document.getElementById('encryptError') as HTMLElement;
 const saveAllPagesButton = document.getElementById('saveAllPagesButton') as HTMLButtonElement;
 const pageLayouts = new Map<number, PageLayout>();
 const saveAndCloseButton =
@@ -336,6 +342,8 @@ async function openPdfFile(
     true;
   zoomOutButton.disabled =
     true;
+  if (encryptDialog.open) encryptDialog.close();
+  saveEncryptedButton.disabled = true;
   saveAllPagesButton.disabled = true;
   savePageButton.disabled = true;
   saveAndCloseButton.disabled =
@@ -437,6 +445,7 @@ async function openPdfFile(
     fitHeightButton.disabled =
       false;
     updateZoomButtonState();
+    saveEncryptedButton.disabled = false;
     saveAllPagesButton.disabled = false;
     savePageButton.disabled = false;
     saveAndCloseButton.disabled =
@@ -522,7 +531,33 @@ savePageButton.addEventListener('click', () => void savePages('current'));
 saveAllPagesButton.addEventListener('click', () => void savePages('all'));
 saveAndCloseButton.addEventListener('click', () => void savePages('close'));
 
-async function savePages(mode: 'current' | 'all' | 'close'): Promise<void> {
+saveEncryptedButton.addEventListener('click', () => encryptDialog.showModal());
+const cancelEncrypt = document.getElementById('cancelEncrypt') as HTMLButtonElement;
+cancelEncrypt.addEventListener('click', () => encryptDialog.close());
+encryptDialog.addEventListener('close', () => {
+  encryptForm.reset();
+  encryptError.textContent = '';
+});
+encryptForm.addEventListener('input', () => { encryptError.textContent = ''; });
+encryptForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const password = pdfPassword.value;
+  if (!password.trim() || new TextEncoder().encode(password).length > 127) {
+    encryptError.textContent = 'Enter a nonblank password of up to 127 UTF-8 bytes.';
+    pdfPassword.focus();
+    return;
+  }
+  if (password !== pdfConfirm.value) {
+    encryptError.textContent = 'Passwords do not match. Enter the same password twice.';
+    pdfConfirm.select();
+    return;
+  }
+  const mode = new FormData(encryptForm).get('scope') === 'all' ? 'all' : 'current';
+  encryptDialog.close();
+  void savePages(mode, password);
+});
+
+async function savePages(mode: 'current' | 'all' | 'close', password?: string): Promise<void> {
   if (!currentPdfFilePath || !hasDocument()) return;
 
   const sourceFilePath = currentPdfFilePath;
@@ -531,7 +566,7 @@ async function savePages(mode: 'current' | 'all' | 'close'): Promise<void> {
   const stamps = placedStamps.map(stamp => ({ ...stamp }));
   const images = getRenderableStampImages();
   const layouts = new Map(pageLayouts);
-  const buttons = [savePageButton, saveAllPagesButton, saveAndCloseButton];
+  const buttons = [savePageButton, saveAllPagesButton, saveAndCloseButton, saveEncryptedButton];
   for (const button of buttons) button.disabled = true;
   savedPdfFilePath = null;
   saveStatus.removeAttribute('title');
@@ -556,11 +591,11 @@ async function savePages(mode: 'current' | 'all' | 'close'): Promise<void> {
       sourcePdfBytes, selection, stamps, images, layouts
     );
 
-    saveStage = mode === 'close' ? 'writing the PDF directly' : 'opening the Save As dialog';
+    saveStage = password !== undefined ? 'saving the encrypted PDF' : mode === 'close' ? 'writing the PDF directly' : 'opening the Save As dialog';
     saveStatus.textContent = mode === 'close' ? 'Saving...' : 'Choose Save Location...';
     const savedFilePath = mode === 'close'
       ? await window.pdfscribbler.savePdfDirect(outputPdfBytes, sourceFilePath, pageNumber)
-      : await window.pdfscribbler.savePdf(outputPdfBytes, sourceFilePath, selection);
+      : await window.pdfscribbler.savePdf(outputPdfBytes, sourceFilePath, selection, password);
 
     if (!savedFilePath) {
       savedPdfFilePath = null;
@@ -1211,6 +1246,7 @@ window.addEventListener(
   'keydown',
   event => {
     if (
+      encryptDialog.open ||
       event.key !== 'Delete' ||
       !placedStamp ||
       !isPlacedStampSelected

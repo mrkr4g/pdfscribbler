@@ -1,3 +1,4 @@
+import { prepareQpdf } from './prepareQpdf';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
@@ -11,9 +12,12 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     icon: './assets/icons/pdfscribbler',
-    extraResource: [
-      './assets/default-stamps',
-    ],
+  },
+  hooks: {
+    generateAssets: async (forge, platform, arch) => {
+      const runtime = await prepareQpdf(platform, arch);
+      forge.packagerConfig.extraResource = ['./assets/default-stamps', runtime];
+    },
   },
   rebuildConfig: {},
   makers: [
