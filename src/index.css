@@ -285,6 +285,7 @@ button:disabled {
 /* Primary actions keep the same dark tile treatment with a blue edge. */
 #openPdfButton,
 #savePageButton,
+#saveSelectedButton,
 #saveAllPagesButton,
 #saveAndCloseButton {
   border-color: rgba(89, 191, 255, 0.44);
@@ -295,6 +296,7 @@ button:disabled {
 
 #openPdfButton:hover:not(:disabled),
 #savePageButton:hover:not(:disabled),
+#saveSelectedButton:hover:not(:disabled),
 #saveAllPagesButton:hover:not(:disabled),
 #saveAndCloseButton:hover:not(:disabled) {
   border-color: var(--accent);
@@ -499,7 +501,10 @@ button:disabled {
 }
 
 /* ---------- Dialogs ---------- */
+#encryptedRange:not([hidden]) { display: grid; gap: 8px; }
+#selectionDialog, #encryptDialog { max-height: 90vh; overflow-y: auto; }
 #encryptForm fieldset {
+  flex-wrap: wrap;
   display: flex;
   gap: 20px;
   margin: 0;
@@ -509,11 +514,11 @@ button:disabled {
 }
 
 #encryptForm input[type="radio"] { accent-color: var(--accent); }
-#encryptForm small { color: var(--text-secondary); }
-#encryptError { color: var(--danger); }
-#encryptError:empty { display: none; }
+#selectionForm small, #encryptForm small { color: var(--text-secondary); }
+#selectionError, #encryptError { color: var(--danger); }
+#selectionError:empty, #encryptError:empty { display: none; }
 
-:is(#freeTextDialog, #encryptDialog) {
+:is(#freeTextDialog, #selectionDialog, #encryptDialog) {
   width: min(
     420px,
     calc(100vw - 40px)
@@ -559,7 +564,7 @@ button:disabled {
       );
 }
 
-:is(#freeTextDialog, #encryptDialog)::backdrop {
+:is(#freeTextDialog, #selectionDialog, #encryptDialog)::backdrop {
   background:
     rgba(
       4,
@@ -572,14 +577,14 @@ button:disabled {
     blur(3px);
 }
 
-:is(#freeTextForm, #encryptForm) {
+:is(#freeTextForm, #selectionForm, #encryptForm) {
   padding: 20px;
 
   display: grid;
   gap: 14px;
 }
 
-:is(#freeTextForm, #encryptForm) h2 {
+:is(#freeTextForm, #selectionForm, #encryptForm) h2 {
   margin: 0;
 
   color: var(--text);
@@ -587,14 +592,14 @@ button:disabled {
   line-height: 1.2;
 }
 
-:is(#freeTextForm, #encryptForm) label {
+:is(#freeTextForm, #selectionForm, #encryptForm) label {
   color:
     var(--text-secondary);
 
   font-weight: 700;
 }
 
-:is(#freeTextInput, #encryptForm input[type="password"]) {
+:is(#freeTextInput, #selectedPages, #encryptedPages, #encryptForm input[type="password"]) {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -630,7 +635,7 @@ button:disabled {
       var(--transition-fast);
 }
 
-:is(#freeTextInput, #encryptForm input[type="password"]):focus {
+:is(#freeTextInput, #selectedPages, #encryptedPages, #encryptForm input[type="password"]):focus {
   border-color:
     var(--accent);
 
@@ -1037,6 +1042,7 @@ body > hr {
   padding: 7px;
 }
 
+#saveSelectedButton,
 #saveAllPagesButton,
 #saveAndCloseButton,
 #saveEncryptedButton {

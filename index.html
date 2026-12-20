@@ -44,6 +44,10 @@
         disabled
       ></button>
     
+      <button id="saveSelectedButton" type="button" disabled>
+        Save Selected Pages
+      </button>
+
       <button id="saveAllPagesButton" type="button" disabled>
         Save All Pages
       </button>
@@ -67,6 +71,20 @@
       </button>
     </div>
     
+    <dialog id="selectionDialog" aria-labelledby="selectionTitle">
+      <form id="selectionForm">
+        <h2 id="selectionTitle">Save Selected Pages</h2>
+        <label for="selectedPages">Pages to save</label>
+        <input id="selectedPages" type="text" placeholder="2-4, 7, 9" required autofocus />
+        <small id="selectionHint"></small>
+        <div id="selectionError" role="alert"></div>
+        <div class="free-text-dialog-actions">
+          <button type="button" id="cancelSelection">Cancel</button>
+          <button type="submit">Save PDF</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="encryptDialog" aria-labelledby="encryptTitle">
       <form id="encryptForm">
         <h2 id="encryptTitle">Save Encrypted PDF</h2>
@@ -74,7 +92,13 @@
           <legend>Pages to save</legend>
           <label><input type="radio" name="scope" value="current" checked /> Current page</label>
           <label><input type="radio" name="scope" value="all" /> All pages</label>
+          <label><input type="radio" name="scope" value="selected" /> Selected pages</label>
         </fieldset>
+        <div id="encryptedRange" hidden>
+          <label for="encryptedPages">Pages to save</label>
+          <input id="encryptedPages" type="text" placeholder="2-4, 7, 9" disabled required />
+          <small id="encryptedHint"></small>
+        </div>
         <label for="pdfPassword">Password</label>
         <input id="pdfPassword" type="password" autocomplete="new-password" autofocus required />
         <label for="pdfConfirm">Confirm password</label>

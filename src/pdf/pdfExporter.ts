@@ -15,7 +15,7 @@ export interface PageLayout {
 
 export async function exportPages(
   sourcePdfBytes: Uint8Array,
-  selection: number | 'all',
+  selection: number | number[] | 'all',
   placedStamps: PlacedStamp[],
   stampImages: StampImage[],
   layouts: ReadonlyMap<number, PageLayout>
@@ -23,13 +23,21 @@ export async function exportPages(
   // Modify an in-memory copy for whole documents to retain bookmarks and forms.
   const sourcePdf = await PDFDocument.load(sourcePdfBytes);
   let outputPdf = sourcePdf;
+  // Stamps use original page numbers even when the output has fewer pages.
+  const outputIndexes = new Map<number, number>();
   if (selection !== 'all') {
-    if (!Number.isInteger(selection) || selection < 1 || selection > sourcePdf.getPageCount()) {
-      throw new Error(`PDF page ${selection} does not exist.`);
+    const numbers = Array.isArray(selection) ? selection : [selection];
+    if (!numbers.length) throw new Error('Select at least one page.');
+    for (const number of numbers) {
+      if (!Number.isInteger(number) || number < 1 || number > sourcePdf.getPageCount()) {
+        throw new Error(`PDF page ${number} does not exist.`);
+      }
+      if (!outputIndexes.has(number)) outputIndexes.set(number, outputIndexes.size);
     }
     outputPdf = await PDFDocument.create();
-    const [page] = await outputPdf.copyPages(sourcePdf, [selection - 1]);
-    outputPdf.addPage(page);
+    const indexes = [...outputIndexes.keys()].map(number => number - 1);
+    const pages = await outputPdf.copyPages(sourcePdf, indexes);
+    for (const page of pages) outputPdf.addPage(page);
   }
 
   const stampImagesById =
@@ -46,11 +54,10 @@ export async function exportPages(
     new Map<string, PDFImage>();
 
   for (const stamp of placedStamps) {
-    if (
-      selection !== 'all' && stamp.pageNumber !== selection
-    ) {
-      continue;
-    }
+    const outputIndex = selection === 'all'
+      ? stamp.pageNumber - 1
+      : outputIndexes.get(stamp.pageNumber);
+    if (outputIndex === undefined) continue;
 
     const stampImage =
       stampImagesById.get(
@@ -96,7 +103,7 @@ export async function exportPages(
     const [x, y] = point(stamp.x, bottom);
     const [rightX, rightY] = point(stamp.x + stamp.width, bottom);
     const [topX, topY] = point(stamp.x, stamp.y);
-    const page = outputPdf.getPage(selection === 'all' ? stamp.pageNumber - 1 : 0);
+    const page = outputPdf.getPage(outputIndex);
     page.drawImage(embeddedImage, {
       x, y,
       width: Math.hypot(rightX - x, rightY - y),

@@ -319,7 +319,7 @@ ipcMain.handle(
     _event,
     pdfBytes: Uint8Array,
     sourceFilePath: string,
-    pageNumber: number | 'all',
+    pageNumber: number | 'all' | 'selected',
     password?: string
   ) => {
     const sourcePath =
@@ -327,7 +327,8 @@ ipcMain.handle(
 
     const encrypted = password !== undefined;
     const suffix = encrypted ? 'encrypted' : 'completed';
-    const pageSuffix = pageNumber === 'all' ? '' : `-page-${pageNumber}`;
+    const pageSuffix = pageNumber === 'all' ? '' :
+      pageNumber === 'selected' ? '-selected-pages' : `-page-${pageNumber}`;
     const defaultFilePath = path.join(
       sourcePath.dir, `${sourcePath.name}${pageSuffix}-${suffix}.pdf`
     );
@@ -335,6 +336,7 @@ ipcMain.handle(
     const result =
       await dialog.showSaveDialog({
         title: encrypted ? 'Save Encrypted PDF' :
+          pageNumber === 'selected' ? 'Save Selected Pages' :
           pageNumber === 'all' ? 'Save All Pages' : 'Save Current Page',
         defaultPath: defaultFilePath,
         filters: [

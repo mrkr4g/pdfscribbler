@@ -27,7 +27,8 @@
  */
 
 import './index.css';
-import { loadPdf, getPage, hasDocument } from './pdf/pdfDocument';
+import { parsePageSelection } from './pdf/pageSelection';
+import { loadPdf, getPage, getPageCount, hasDocument } from './pdf/pdfDocument';
 import { renderPage } from './pdf/pdfRenderer';
 import { createThumbnails } from './pdf/pdfThumbnails';
 import { loadStampImage } from './pdf/stampImageLoader';
@@ -107,6 +108,13 @@ const encryptForm = document.getElementById('encryptForm') as HTMLFormElement;
 const pdfPassword = document.getElementById('pdfPassword') as HTMLInputElement;
 const pdfConfirm = document.getElementById('pdfConfirm') as HTMLInputElement;
 const encryptError = document.getElementById('encryptError') as HTMLElement;
+const saveSelectedButton = document.getElementById('saveSelectedButton') as HTMLButtonElement;
+const selectionDialog = document.getElementById('selectionDialog') as HTMLDialogElement;
+const selectionForm = document.getElementById('selectionForm') as HTMLFormElement;
+const selectedPages = document.getElementById('selectedPages') as HTMLInputElement;
+const selectionError = document.getElementById('selectionError') as HTMLElement;
+const encryptedPages = document.getElementById('encryptedPages') as HTMLInputElement;
+const encryptedRange = document.getElementById('encryptedRange') as HTMLElement;
 const saveAllPagesButton = document.getElementById('saveAllPagesButton') as HTMLButtonElement;
 const pageLayouts = new Map<number, PageLayout>();
 const saveAndCloseButton =
@@ -344,6 +352,8 @@ async function openPdfFile(
     true;
   if (encryptDialog.open) encryptDialog.close();
   saveEncryptedButton.disabled = true;
+  if (selectionDialog.open) selectionDialog.close();
+  saveSelectedButton.disabled = true;
   saveAllPagesButton.disabled = true;
   savePageButton.disabled = true;
   saveAndCloseButton.disabled =
@@ -446,6 +456,7 @@ async function openPdfFile(
       false;
     updateZoomButtonState();
     saveEncryptedButton.disabled = false;
+    saveSelectedButton.disabled = false;
     saveAllPagesButton.disabled = false;
     savePageButton.disabled = false;
     saveAndCloseButton.disabled =
@@ -531,11 +542,57 @@ savePageButton.addEventListener('click', () => void savePages('current'));
 saveAllPagesButton.addEventListener('click', () => void savePages('all'));
 saveAndCloseButton.addEventListener('click', () => void savePages('close'));
 
-saveEncryptedButton.addEventListener('click', () => encryptDialog.showModal());
+function readSelection(input: HTMLInputElement, error: HTMLElement): number[] | undefined {
+  try {
+    return parsePageSelection(input.value, getPageCount());
+  } catch (problem) {
+    error.textContent = problem instanceof Error ? problem.message : String(problem);
+    input.focus();
+    return undefined;
+  }
+}
+
+function showPageHint(id: string): void {
+  const hint = document.getElementById(id);
+  if (hint) hint.textContent = `Choose pages 1–${getPageCount()}. Each page is saved once, in document order.`;
+}
+
+saveSelectedButton.addEventListener('click', () => {
+  showPageHint('selectionHint');
+  selectionDialog.showModal();
+});
+const cancelSelection = document.getElementById('cancelSelection') as HTMLButtonElement;
+cancelSelection.addEventListener('click', () => selectionDialog.close());
+selectionDialog.addEventListener('close', () => {
+  selectionForm.reset();
+  selectionError.textContent = '';
+});
+selectionForm.addEventListener('input', () => { selectionError.textContent = ''; });
+selectionForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const pages = readSelection(selectedPages, selectionError);
+  if (!pages) return;
+  selectionDialog.close();
+  void savePages(pages);
+});
+
+saveEncryptedButton.addEventListener('click', () => {
+  showPageHint('encryptedHint');
+  encryptDialog.showModal();
+});
+encryptForm.addEventListener('change', event => {
+  if (!(event.target instanceof HTMLInputElement) || event.target.name !== 'scope') return;
+  const selecting = event.target.value === 'selected';
+  encryptedRange.hidden = !selecting;
+  encryptedPages.disabled = !selecting;
+  if (selecting) encryptedPages.focus();
+});
 const cancelEncrypt = document.getElementById('cancelEncrypt') as HTMLButtonElement;
 cancelEncrypt.addEventListener('click', () => encryptDialog.close());
 encryptDialog.addEventListener('close', () => {
   encryptForm.reset();
+  encryptedRange.hidden = true;
+  encryptedPages.disabled = true;
   encryptError.textContent = '';
 });
 encryptForm.addEventListener('input', () => { encryptError.textContent = ''; });
@@ -552,21 +609,24 @@ encryptForm.addEventListener('submit', event => {
     pdfConfirm.select();
     return;
   }
-  const mode = new FormData(encryptForm).get('scope') === 'all' ? 'all' : 'current';
+  const scope = new FormData(encryptForm).get('scope');
+  const mode = scope === 'selected' ? readSelection(encryptedPages, encryptError)
+    : scope === 'all' ? 'all' : 'current';
+  if (!mode) return;
   encryptDialog.close();
   void savePages(mode, password);
 });
 
-async function savePages(mode: 'current' | 'all' | 'close', password?: string): Promise<void> {
+async function savePages(mode: 'current' | 'all' | 'close' | number[], password?: string): Promise<void> {
   if (!currentPdfFilePath || !hasDocument()) return;
 
   const sourceFilePath = currentPdfFilePath;
   const pageNumber = currentPageNumber;
-  const selection = mode === 'all' ? 'all' : pageNumber;
+  const selection = mode === 'current' || mode === 'close' ? pageNumber : mode;
   const stamps = placedStamps.map(stamp => ({ ...stamp }));
   const images = getRenderableStampImages();
   const layouts = new Map(pageLayouts);
-  const buttons = [savePageButton, saveAllPagesButton, saveAndCloseButton, saveEncryptedButton];
+  const buttons = [savePageButton, saveSelectedButton, saveAllPagesButton, saveAndCloseButton, saveEncryptedButton];
   for (const button of buttons) button.disabled = true;
   savedPdfFilePath = null;
   saveStatus.removeAttribute('title');
@@ -586,7 +646,8 @@ async function savePages(mode: 'current' | 'all' | 'close', password?: string): 
         sourcePdfData
       );
 
-    saveStage = mode === 'all' ? 'exporting all pages' : 'exporting the current page';
+    saveStage = Array.isArray(mode) ? 'exporting selected pages' :
+      mode === 'all' ? 'exporting all pages' : 'exporting the current page';
     const outputPdfBytes = await exportPages(
       sourcePdfBytes, selection, stamps, images, layouts
     );
@@ -595,7 +656,8 @@ async function savePages(mode: 'current' | 'all' | 'close', password?: string): 
     saveStatus.textContent = mode === 'close' ? 'Saving...' : 'Choose Save Location...';
     const savedFilePath = mode === 'close'
       ? await window.pdfscribbler.savePdfDirect(outputPdfBytes, sourceFilePath, pageNumber)
-      : await window.pdfscribbler.savePdf(outputPdfBytes, sourceFilePath, selection, password);
+      : await window.pdfscribbler.savePdf(outputPdfBytes, sourceFilePath,
+          Array.isArray(selection) ? 'selected' : selection, password);
 
     if (!savedFilePath) {
       savedPdfFilePath = null;
@@ -1246,7 +1308,7 @@ window.addEventListener(
   'keydown',
   event => {
     if (
-      encryptDialog.open ||
+      encryptDialog.open || selectionDialog.open ||
       event.key !== 'Delete' ||
       !placedStamp ||
       !isPlacedStampSelected

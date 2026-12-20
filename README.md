@@ -195,11 +195,18 @@ The modules under `src/pdf/` separate PDF loading, rendering, thumbnail creation
 
 MIT
 
+## Save Selected Pages
+
+Choose **Save Selected Pages** or **Save Encrypted → Selected pages**.
+Enter page numbers separated by commas, such as `7, 9`, or combine ranges and numbers
+such as `2-4, 7, 9`. The result is one PDF with the selected pages and their stamps
+in original document order. Repeated pages appear only once.
+
 ## Save Encrypted
 
 PDF Scribbler includes qpdf. Encrypted saves work offline without a separate installation.
 
-Choose **Save Encrypted**, select **Current page** or **All pages**, then enter the same password twice.
+Choose **Save Encrypted**, select **Current page**, **All pages**, or **Selected pages**, then enter the same password twice.
 The saved PDF includes your stamps and requires the password to open. Keep the password somewhere safe.
 The app supplies qpdf with a temporary unencrypted export and removes it after processing.
 
